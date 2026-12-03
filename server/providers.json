@@ -603,6 +603,56 @@
         "https://www.demodb.dev",
         "https://datatug.app"
       ]
+    },
+    {
+      "id": "openflange-registry",
+      "repository": "openflange/registry",
+      "revision": "db8e0a46406ce46220936860aea7da384869cea3",
+      "files": {
+        "manifest": {
+          "path": "ovdb/export/manifest.json",
+          "sha256": "b9fe0378c2df9842da085a2d47b782406cfdfbfff3b804e73915318ec5d31c7b"
+        },
+        "contract": {
+          "path": "ovdb/export/contract.json",
+          "sha256": "24ae89c946ee8cf2e212f3fda926acc1280c819ffd84a024b6d06086b49003d8"
+        },
+        "checksums": {
+          "path": "ovdb/export/checksums.json",
+          "sha256": "0ebb6bbd077af3a7c2c94b29c1af26405d2d7f9830222f2ac9769f0d69c64f59"
+        },
+        "databaseManifest": {
+          "path": "ovdb/export/ovdb-database.json",
+          "sha256": "a41f8f0e49cb56656226e286691afae59c03c6db39092d2fd2a248ec6d98e644"
+        },
+        "artifact": {
+          "path": "ovdb/export/openflange-registry.sqlite",
+          "sha256": "f177e8fd7d4b31392145ba4a9358975c8d995e70babefaf310f7483ff18b97d0",
+          "bytes": 40960
+        },
+        "license": {
+          "path": "LICENSE",
+          "sha256": "e9013034bcb79a2351a3f1a3d991d2fe01fe11f75dfecb4bf3bb842cecfcfba2"
+        }
+      },
+      "recordKeyFormat": "natural",
+      "requirePublishedQuery": true,
+      "smokeRecordsets": [
+        "pipes",
+        "publishers"
+      ],
+      "foreignKeySmoke": [
+        {
+          "sourceRecordset": "pipes",
+          "sourceField": "publisher",
+          "targetRecordset": "publishers",
+          "targetField": "publisher"
+        }
+      ],
+      "corsOrigins": [
+        "https://openflange.com",
+        "https://datatug.app"
+      ]
     }
   ]
 }

@@ -24,12 +24,19 @@ func TestCloudDataTugCORS(t *testing.T) {
 	if err := json.Unmarshal(data, &declared); err != nil {
 		t.Fatal(err)
 	}
-	if len(declared.Databases) != 9 {
-		t.Fatalf("expected nine declared providers, got %d", len(declared.Databases))
+	if len(declared.Databases) != 10 {
+		t.Fatalf("expected ten declared providers, got %d", len(declared.Databases))
 	}
+	// A DemoDB provider's site is <id>.demodb.dev; a provider published from another
+	// repository names its own site.
+	siteOrigins := map[string]string{"openflange-registry": "https://openflange.com"}
 	var origins []string
 	for _, provider := range declared.Databases {
-		if !slices.Contains(provider.CORSOrigins, appOrigin) || provider.CORSOrigins[0] != "https://"+provider.ID+".demodb.dev" {
+		siteOrigin, ok := siteOrigins[provider.ID]
+		if !ok {
+			siteOrigin = "https://" + provider.ID + ".demodb.dev"
+		}
+		if !slices.Contains(provider.CORSOrigins, appOrigin) || provider.CORSOrigins[0] != siteOrigin {
 			t.Fatalf("%s must retain its first site origin and include DataTug: %v", provider.ID, provider.CORSOrigins)
 		}
 		origins = append(origins, provider.CORSOrigins...)
