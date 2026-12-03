@@ -117,7 +117,7 @@ func TestActualProductionProbe(t *testing.T) {
 			if err := json.Unmarshal(body, &document); err != nil {
 				t.Fatal(err)
 			}
-			if len(document.Databases) != 11 {
+			if len(document.Databases) != 12 {
 				t.Fatalf("actual executable mounted %d databases", len(document.Databases))
 			}
 			// Known data/auth/static paths must reject absent, wrong and
@@ -727,8 +727,8 @@ func TestActualDemoPostgresCapacity(t *testing.T) {
 		}
 	}
 	receipt["startup_seconds"] = time.Since(started).Seconds()
-	if len(providers) != 17 {
-		t.Fatalf("shipping image mounted %d providers, want ten SQLite, one native inGitDB, plus six PostgreSQL", len(providers))
+	if len(providers) != 18 {
+		t.Fatalf("shipping image mounted %d providers, want eleven SQLite, one native inGitDB, plus six PostgreSQL", len(providers))
 	}
 	receipt["provider_count"] = len(providers)
 	var mountedIDs []string
@@ -740,7 +740,7 @@ func TestActualDemoPostgresCapacity(t *testing.T) {
 	for _, source := range demoPostgresSources {
 		wantMountedIDs = append(wantMountedIDs, source.databaseID, source.databaseID+"-postgresql")
 	}
-	wantMountedIDs = append(wantMountedIDs, "shipping", "shipping-logs", "countries", "geonames", "ror")
+	wantMountedIDs = append(wantMountedIDs, "shipping", "shipping-logs", "countries", "openflange-registry", "geonames", "ror")
 	sort.Strings(wantMountedIDs)
 	if strings.Join(mountedIDs, "\n") != strings.Join(wantMountedIDs, "\n") {
 		t.Fatal("shipping image did not mount the expected file-backed and six PostgreSQL sources")
@@ -1166,8 +1166,8 @@ func TestActualCapacity(t *testing.T) {
 		}
 	}()
 	receipt["checked_startup_seconds"] = time.Since(started).Seconds()
-	if len(providers) != 11 || time.Since(started) >= 240*time.Second {
-		t.Fatal("full eleven-provider checked startup failed probe ceiling")
+	if len(providers) != 12 || time.Since(started) >= 240*time.Second {
+		t.Fatal("full twelve-provider checked startup failed probe ceiling")
 	}
 	mounted, err := actualCgroup()
 	if err != nil {

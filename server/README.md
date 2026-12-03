@@ -558,6 +558,20 @@ their separately stored 11045/11062 recovery examples). The publication smoke re
 countries, its `USA`/`UK` aliases and the World Bank attribution row. The central
 `https://demodb.dev/.well-known/openvaultdb` catalogue (demo-db/websites) lists only
 datasets with a demodb.dev host, so it must list the other eight and may omit Countries.
+
+`providers.json` also serves one provider that is not a DemoDB dataset: the
+OpenFlange registry (`openflange/registry`, CC0-1.0), a SQLite export of an
+inGitDB database with the tables `pipes` and `publishers`, built and committed in
+that repository under `ovdb/export/`. Its canonical identity is on its own origin
+(`https://openflange.com/ovdb/dbs/registry`) and it has no OVDB server of its own,
+so its `ovdb-database.json` names this Cloud as its server (`serverId` exactly
+`https://cloud.openvaultdb.com/ovdb/`); `prepare_providers.py` then requires its
+`apiUrl` and `serverDbBaseUrl` to be the Cloud's own routes. It is served on
+`cloud.openvaultdb.com` only: it is not in the DemoDB allowlist
+(`gatewayassets/demodb-ovdb.json`), so `ovdb.demodb.dev` does not expose it, and the
+demodb.dev catalogue never lists it. To move it to a newer registry commit, replace
+its `revision` and file pins in `providers.json` and its entry in
+`measuredProviders` (`limits_test.go`).
 After a failed deploy, the rollback smoke (`--rollback-acceptance`) fully checks only the
 providers the older rollback image serves at this inventory's four pins, and records
 absent or differently pinned ones in its receipt. Shipping Logs is read directly through

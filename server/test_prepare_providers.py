@@ -61,7 +61,7 @@ class PrepareProvidersTest(unittest.TestCase):
     def test_pinned_provider_repositories_prepare_a_runtime_inventory(self) -> None:
         providers_root = PROJECTS_ROOT
         providers = prepare_providers.load_inventory(INVENTORY)
-        self.assertEqual(["adventureworks", "employees", "chinook", "northwind", "pubs", "sakila", "shipping", "shipping-logs", "countries"], [provider["id"] for provider in providers])
+        self.assertEqual(["adventureworks", "employees", "chinook", "northwind", "pubs", "sakila", "shipping", "shipping-logs", "countries", "openflange-registry"], [provider["id"] for provider in providers])
         by_id = {provider["id"]: provider for provider in providers}
         self.assertTrue(by_id["adventureworks"]["requirePublishedQuery"])
         self.assertTrue(by_id["employees"]["requirePublishedQuery"])
@@ -81,7 +81,7 @@ class PrepareProvidersTest(unittest.TestCase):
             runtime_path = prepare_providers.prepare_inventory(INVENTORY, output, providers_root)
             runtime = json.loads(runtime_path.read_text())
             self.assertEqual(2, runtime["version"])
-            self.assertEqual(["adventureworks", "employees", "chinook", "northwind", "pubs", "sakila", "shipping", "shipping-logs", "countries"], [database["id"] for database in runtime["databases"]])
+            self.assertEqual(["adventureworks", "employees", "chinook", "northwind", "pubs", "sakila", "shipping", "shipping-logs", "countries", "openflange-registry"], [database["id"] for database in runtime["databases"]])
             for database in runtime["databases"]:
                 self.assertTrue((output / database["manifest"]).is_file())
                 self.assertTrue((output / database["license"]).is_file())
@@ -300,6 +300,68 @@ class PrepareProvidersTest(unittest.TestCase):
         wrong_chunks = {**contract_export, "chunks": [*chunks[:-1], {**chunks[-1], "path": "artifacts/wrong.part"}]}
         with self.assertRaisesRegex(ValueError, "chunks disagree"):
             prepare_providers.validate_sqlite_export("adventureworks", [wrong_chunks], artifact)
+
+    def cloud_hosted_provider(self, descriptor_changes=None):
+        """A complete third-party SQLite provider whose OVDB server is this Cloud."""
+        database_id, canonical = "thirdparty", "https://thirdparty.example.org/ovdb/dbs/data"
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "data.sqlite"
+            connection = sqlite3.connect(path)
+            connection.execute("CREATE TABLE things (name TEXT PRIMARY KEY NOT NULL)")
+            connection.execute("INSERT INTO things VALUES ('one')")
+            connection.commit()
+            connection.close()
+            artifact = path.read_bytes()
+        pin = {"sha256": hashlib.sha256(artifact).hexdigest(), "bytes": len(artifact)}
+        source = {"repository": "https://github.com/thirdparty/data", "revision": "b" * 40, "path": ".", "license": "CC0-1.0", "licenseFile": "LICENSE", "databaseSha256": pin["sha256"]}
+        manifest = {"contractVersion": 1, "id": database_id, "homepage": "https://thirdparty.example.org/", "aliases": [], "source": source,
+                    "capabilities": {"ovdb": {"available": True, "query": True, "readOnly": True, "canonicalUrl": canonical}}}
+        tables = [{"name": "things", "kind": "table", "rowCount": 1, "columns": [{"name": "name", "type": "TEXT"}], "primaryKey": [{"column": "name", "position": 1}], "foreignKeys": []}]
+        contract = {"contractVersion": 1, "manifest": manifest, "schema": {"database": {"id": database_id}, "tables": tables},
+                    "exports": [{"path": "export/data.sqlite", "format": "sqlite", **pin}]}
+        descriptor = {"format": "ovdb-database/draft-1", "id": canonical, "localId": database_id,
+                      "serverId": prepare_providers.CLOUD_SERVER_ID,
+                      "serverDbBaseUrl": f"https://cloud.openvaultdb.com/ovdb/dbs/{database_id}",
+                      "apiUrl": f"https://cloud.openvaultdb.com/v1/databases/{database_id}",
+                      "homepage": "https://thirdparty.example.org/", "capabilities": {"read": True, "query": True, "write": False},
+                      "deployment": {"engine": "sqlite"}, "licences": {"data": "CC0-1.0"},
+                      "provenance": {"repository": source["repository"], "revision": source["revision"], "path": ".", "sha256": pin["sha256"], "license": "CC0-1.0"}}
+        descriptor.update(descriptor_changes or {})
+        blobs = {"export/manifest.json": json.dumps(manifest).encode(), "export/contract.json": json.dumps(contract).encode(),
+                 "export/checksums.json": json.dumps({"contractVersion": 1, "files": {"export/data.sqlite": pin}}).encode(),
+                 "export/ovdb-database.json": json.dumps(descriptor).encode(), "export/data.sqlite": artifact, "LICENSE": b"CC0 fixture text\n"}
+        roles = {"manifest": "export/manifest.json", "contract": "export/contract.json", "checksums": "export/checksums.json",
+                 "databaseManifest": "export/ovdb-database.json", "license": "LICENSE"}
+        provider = {"id": database_id, "repository": "thirdparty/data", "revision": "c" * 40, "recordKeyFormat": "natural",
+                    "files": {**{role: {"path": name, "sha256": hashlib.sha256(blobs[name]).hexdigest()} for role, name in roles.items()},
+                              "artifact": {"path": "export/data.sqlite", **pin}},
+                    "corsOrigins": ["https://thirdparty.example.org"]}
+        prepare_providers.validate_inventory({"version": 2, "databases": [provider]})
+        return provider, lambda repository, revision, name: blobs[name]
+
+    def test_provider_without_its_own_server_names_this_cloud_and_its_routes(self) -> None:
+        provider, fetch = self.cloud_hosted_provider()
+        fetched = prepare_providers.validate_provider(provider, fetch)
+        self.assertEqual(fetched["artifact"], fetch("thirdparty/data", "c" * 40, "export/data.sqlite"))
+        refused = [
+            # The Cloud's server identity is exact: any other spelling is a server of its own with its own /v1 and /db routes.
+            {"serverId": "https://cloud.openvaultdb.com/ovdb"},
+            {"serverId": "https://cloud.openvaultdb.com/"},
+            # Naming the Cloud does not admit another provider's routes, or routes on another host.
+            {"apiUrl": "https://cloud.openvaultdb.com/v1/databases/chinook"},
+            {"serverDbBaseUrl": "https://cloud.openvaultdb.com/ovdb/dbs/chinook"},
+            {"apiUrl": "https://thirdparty.example.org/v1/databases/thirdparty"},
+            {"serverDbBaseUrl": "https://cloud.openvaultdb.com/ovdb/db/thirdparty/"},
+        ]
+        for changes in refused:
+            provider, fetch = self.cloud_hosted_provider(changes)
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "routes do not match its provider ID"):
+                prepare_providers.validate_provider(provider, fetch)
+        # A provider that does run its own server keeps the existing rule.
+        own = {"serverId": "https://thirdparty.example.org/ovdb", "apiUrl": "https://thirdparty.example.org/ovdb/v1/databases/thirdparty",
+               "serverDbBaseUrl": "https://thirdparty.example.org/ovdb/db/thirdparty/"}
+        provider, fetch = self.cloud_hosted_provider(own)
+        prepare_providers.validate_provider(provider, fetch)
 
     def test_rejects_provider_bytes_that_disagree_with_pins(self) -> None:
         with self.assertRaisesRegex(ValueError, "SHA-256"):

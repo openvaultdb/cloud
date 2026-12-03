@@ -27,6 +27,7 @@ MAX_ARTIFACT_BYTES = 25 * 1024 * 1024
 MAX_ENCODED_ARTIFACT_BYTES = 512 * 1024 * 1024
 MAX_DECODED_ARTIFACT_BYTES = 2 * 1024 * 1024 * 1024
 RAW_GITHUB_ORIGIN = "https://raw.githubusercontent.com"
+CLOUD_SERVER_ID = "https://cloud.openvaultdb.com/ovdb/"
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$")
 PROVIDER_FIELDS = {"id", "repository", "revision", "recordKeyFormat", "requirePublishedQuery", "smokeRecordsets", "emptyRecordsets", "blobSmokeFields", "foreignKeySmoke", "files", "corsOrigins", "storageEngine", "nativeFiles", "metadataFiles"}
 PREPARATION_FIELDS = {"servingAdapter", "readProfile", "publisherManifest"}
@@ -615,8 +616,11 @@ def validate_provider(
         if publisher.get("id") != database_id:
             raise ValueError("publisher manifest database identity mismatch")
     server_id = database_manifest.get("serverId", "")
-    expected_api_url = f"https://cloud.openvaultdb.com/v1/databases/{database_id}" if bounded else f"{server_id.rstrip('/')}/v1/databases/{database_id}"
-    expected_db_base_url = f"https://cloud.openvaultdb.com/ovdb/dbs/{database_id}" if bounded else f"{server_id.rstrip('/')}/db/{database_id}/"
+    # A provider with no OVDB server of its own names this Cloud as its server
+    # (exactly CLOUD_SERVER_ID); its routes are then the Cloud's own routes.
+    cloud_hosted = bounded or server_id == CLOUD_SERVER_ID
+    expected_api_url = f"https://cloud.openvaultdb.com/v1/databases/{database_id}" if cloud_hosted else f"{server_id.rstrip('/')}/v1/databases/{database_id}"
+    expected_db_base_url = f"https://cloud.openvaultdb.com/ovdb/dbs/{database_id}" if cloud_hosted else f"{server_id.rstrip('/')}/db/{database_id}/"
     if not server_id.startswith("https://") or database_manifest.get("apiUrl") != expected_api_url or database_manifest.get("serverDbBaseUrl") != expected_db_base_url:
         raise ValueError(f"{database_id} OVDB database manifest routes do not match its provider ID")
     expected_homepage = manifest.get("homepage") or f"https://{manifest.get('siteHost')}/"
@@ -651,7 +655,7 @@ def validate_provider(
         public_pin = provider["files"]["databaseManifest"]
         if set(public_pin) != {"path", "sha256", "bytes"} or type(public_pin["bytes"]) is not int or not 0 < public_pin["bytes"] <= 2 * 1024 * 1024:
             raise ValueError("bounded provider requires a closed public descriptor pin")
-        if publisher.get("homepage") != database_manifest.get("homepage") or publisher.get("url") != expected_db_base_url or database_manifest.get("id") != expected_db_base_url or server_id != "https://cloud.openvaultdb.com/ovdb/":
+        if publisher.get("homepage") != database_manifest.get("homepage") or publisher.get("url") != expected_db_base_url or database_manifest.get("id") != expected_db_base_url or server_id != CLOUD_SERVER_ID:
             raise ValueError("publisher public route identity mismatch")
         expected_deployment = {"engine": "sqlite", "url": expected_db_base_url, "discovery": "https://cloud.openvaultdb.com/.well-known/openvaultdb"}
         if database_manifest.get("deployment") != expected_deployment or publisher.get("deployment") != {**expected_deployment, "recordset_page": expected_db_base_url + "/collections/{name}"}:

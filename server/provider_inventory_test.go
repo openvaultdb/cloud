@@ -391,7 +391,7 @@ smoke.request=request
 
 // rollbackCandidates are the providers this catalogue adds; rollback to the
 // previously published catalogue must serve everything else and 404 these.
-var rollbackCandidates = []string{"countries"}
+var rollbackCandidates = []string{"openflange-registry"}
 
 func TestActualHandlerDeploymentSmoke(t *testing.T) {
 	inventory := os.Getenv("SAMPLE_DATABASES_INVENTORY")

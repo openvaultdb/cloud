@@ -12,10 +12,12 @@ from urllib.error import HTTPError
 import smoke_inventory as smoke
 
 
-IDS = ["adventureworks", "employees", "chinook", "northwind", "pubs", "sakila", "shipping", "shipping-logs", "countries"]
+IDS = ["adventureworks", "employees", "chinook", "northwind", "pubs", "sakila", "shipping", "shipping-logs", "countries", "openflange-registry"]
+# The demodb.dev catalogue lists DemoDB datasets only, never a provider published from another repository.
+DEMODB_IDS = [key for key in IDS if key not in smoke.THIRD_PARTY_PROVIDERS]
 
 
-def catalogue(ids=IDS):
+def catalogue(ids=DEMODB_IDS):
     return {"name": "DemoDB OpenVaultDB server", "protocol": "openvaultdb/0.1", "authEnabled": False,
         "databases": [{"id": key, "url": f"https://demodb.dev/{key}/",
             "apiUrl": f"https://demodb.dev/ovdb/v1/databases/{key}",
@@ -34,11 +36,23 @@ class PublicationDiscoveryTest(unittest.TestCase):
 
     def test_live_catalogue_without_countries_accepts(self):
         # demodb.dev lists only datasets with a demodb.dev host; Countries has none (demo-db/websites).
-        live = catalogue([key for key in IDS if key != "countries"])
+        live = catalogue([key for key in DEMODB_IDS if key != "countries"])
         smoke.require_publication_discovery(json.dumps(live), IDS)
-        self.assertEqual(smoke.CATALOGUE_PROVIDERS, smoke.PUBLISHED_PROVIDERS - {"countries"})
+        self.assertEqual(smoke.CATALOGUE_PROVIDERS, smoke.PUBLISHED_PROVIDERS - {"countries", "openflange-registry"})
         with self.assertRaises(RuntimeError):
             smoke.require_publication_discovery(json.dumps(live), [key for key in IDS if key != "countries"])
+
+    def test_third_party_provider_is_served_but_never_a_catalogue_row(self):
+        self.assertEqual(smoke.THIRD_PARTY_PROVIDERS, {"openflange-registry"})
+        self.assertLessEqual(smoke.THIRD_PARTY_PROVIDERS, smoke.PUBLISHED_PROVIDERS)
+        self.assertEqual(DEMODB_IDS, [key for key in IDS if key != "openflange-registry"])
+        # The inventory must still hold it: the catalogue alone does not complete a publication.
+        with self.assertRaises(RuntimeError):
+            smoke.require_publication_discovery(json.dumps(catalogue()), DEMODB_IDS)
+        # A demodb.dev row for it, alone or with every DemoDB dataset, is refused.
+        for ids in (IDS, [key for key in IDS if key != "countries"]):
+            with self.subTest(ids=ids), self.assertRaises(RuntimeError):
+                smoke.require_publication_discovery(json.dumps(catalogue(ids)), IDS)
 
     def test_incomplete_duplicate_or_extra_inventory_refused(self):
         for mode in ["missing-catalogue-provider", "duplicate", "extra", "extra-tenth", "missing-field", "extra-field"]:

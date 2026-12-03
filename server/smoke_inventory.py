@@ -17,11 +17,14 @@ from urllib.request import Request, urlopen
 
 OBSERVATIONS = []
 
-# The published DemoDB catalogue: central discovery and publication acceptance require exactly these providers.
-PUBLISHED_PROVIDERS = frozenset({"adventureworks", "employees", "chinook", "northwind", "pubs", "sakila", "shipping", "shipping-logs", "countries"})
+# The published catalogue: central discovery and publication acceptance require exactly these providers.
+PUBLISHED_PROVIDERS = frozenset({"adventureworks", "employees", "chinook", "northwind", "pubs", "sakila", "shipping", "shipping-logs", "countries", "openflange-registry"})
 # Providers the central demodb.dev catalogue (demo-db/websites) must list. It lists only datasets that
 # have a demodb.dev host; Countries is served here but has no demodb.dev host, so the catalogue may omit it.
-CATALOGUE_PROVIDERS = PUBLISHED_PROVIDERS - {"countries"}
+# The OpenFlange registry is not a DemoDB dataset: its publisher is openflange/registry and its identity is
+# on openflange.com, so the demodb.dev catalogue never lists it (a row for it is refused by the URL check).
+THIRD_PARTY_PROVIDERS = frozenset({"openflange-registry"})
+CATALOGUE_PROVIDERS = PUBLISHED_PROVIDERS - {"countries"} - THIRD_PARTY_PROVIDERS
 PIN_FIELDS = (("OVDB-Provider-Revision", "providerRevision"), ("OVDB-Source-SHA256", "sourceSha256"), ("OVDB-Serving-SHA256", "servingSha256"), ("OVDB-Manifest-SHA256", "manifestSha256"))
 
 def observe(origin, path, method, status, headers, body):
@@ -189,15 +192,15 @@ def require_publication_discovery(raw, expected_ids):
     rows = discovery.get("databases")
     expected = set(expected_ids)
     if len(expected_ids) != len(PUBLISHED_PROVIDERS) or expected != PUBLISHED_PROVIDERS:
-        raise RuntimeError("central discovery requires the exact nine-provider inventory")
-    if not isinstance(rows, list) or not len(CATALOGUE_PROVIDERS) <= len(rows) <= len(PUBLISHED_PROVIDERS):
+        raise RuntimeError("central discovery requires the exact published provider inventory")
+    if not isinstance(rows, list) or not len(CATALOGUE_PROVIDERS) <= len(rows) <= len(PUBLISHED_PROVIDERS - THIRD_PARTY_PROVIDERS):
         raise RuntimeError("central discovery must list the catalogue providers")
     found = set()
     for row in rows:
         if not isinstance(row, dict) or set(row) != {"id", "url", "apiUrl", "manifestUrl", "capabilities"}:
             raise RuntimeError("central discovery database shape mismatch")
         identifier = row["id"]
-        if not isinstance(identifier, str) or identifier not in expected or identifier in found:
+        if not isinstance(identifier, str) or identifier not in expected or identifier in THIRD_PARTY_PROVIDERS or identifier in found:
             raise RuntimeError("central discovery has missing, duplicate or unexpected provider IDs")
         found.add(identifier)
         if row["url"] != f"https://demodb.dev/{identifier}/" or row["apiUrl"] != f"https://demodb.dev/ovdb/v1/databases/{identifier}" or row["manifestUrl"] != f"https://demodb.dev/ovdb/db/{identifier}/ovdb-database.json":
@@ -420,7 +423,7 @@ def main() -> None:
         if identity.get("mergeSha") != identity.get("deployedSourceSha") or identity.get("candidateImage") != identity.get("deployedImage") or not identity.get("deployedRevision"):
             raise RuntimeError("publication receipt lacks verified serving identity")
         if {database["id"] for database in databases} != PUBLISHED_PROVIDERS:
-            raise RuntimeError("publication acceptance requires all nine providers")
+            raise RuntimeError("publication acceptance requires every published provider")
         boundary = json.loads(Path(identity["originBoundaryReceipt"]).read_text())
         observed = boundary.get("originObservations", [])
         if not observed or any(item.get("status") not in (403, 404) for item in observed):
