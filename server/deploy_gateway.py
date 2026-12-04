@@ -4,6 +4,8 @@ Origin/proxy secret values are never fetched: pinned references go to Cloud Run.
 First-bootstrap CAS uses an existing ephemeral OAuth credential only in memory.
 """
 import argparse
+import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -28,6 +30,74 @@ def require_current_main(sha):
     fields = output.split()
     if fields != [sha, "refs/heads/main"]:
         raise RuntimeError("candidate is no longer authoritative main")
+
+
+# Cloud Run records the platform manifest digest on a revision. When the pushed
+# tag is an image index (Buildx provenance/SBOM attestations, or several
+# platforms), the captured digest names the index, the revision names the
+# amd64 manifest inside it, and the identity comparison can never hold
+# (openvaultdb/cloud#84). The controller refuses an index instead of choosing a
+# manifest from it, so the captured digest, the verified-image receipt and the
+# created revision always name the same single, content-addressed manifest.
+SINGLE_MANIFEST_TYPES = ("application/vnd.docker.distribution.manifest.v2+json", "application/vnd.oci.image.manifest.v1+json")
+INDEX_TYPES = ("application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json")
+MANIFEST_LIMIT = 4*1024*1024
+REPOSITORY = re.compile(r"([a-z0-9-]+(?:\.[a-z0-9-]+)+)/([a-z0-9]+(?:[._/-][a-z0-9]+)*)")
+
+
+def fetch_manifest(repository, digest):
+    """GET the stored manifest bytes by digest; the token stays in memory."""
+    match = REPOSITORY.fullmatch(repository)
+    if not match or not DIGEST.fullmatch(digest):
+        raise RuntimeError("invalid candidate image repository or digest")
+    host, path = match.groups()
+    token = ""
+    connection = None
+    try:
+        auth = subprocess.run(["gcloud", "auth", "print-access-token"], capture_output=True, text=True, timeout=30)
+        token = auth.stdout.strip() if auth.returncode == 0 else ""
+        if not token or len(token) > 8192 or any(c.isspace() for c in token):
+            raise RuntimeError("candidate manifest authentication failed")
+        connection = http.client.HTTPSConnection(host, timeout=30)
+        connection.request("GET", "/v2/"+path+"/manifests/"+digest, headers={"Authorization": "Bearer "+token, "Accept": ", ".join(SINGLE_MANIFEST_TYPES+INDEX_TYPES)})
+        response = connection.getresponse()
+        if response.status != 200:
+            raise RuntimeError("candidate manifest HTTP"+str(response.status))
+        raw = response.read(MANIFEST_LIMIT+1)
+        if len(raw) > MANIFEST_LIMIT:
+            raise RuntimeError("candidate manifest capacity")
+        return response.getheader("Content-Type", ""), raw
+    except RuntimeError:
+        raise
+    except Exception:
+        raise RuntimeError("candidate manifest transport/auth/response failed") from None
+    finally:
+        token = ""
+        if connection:
+            connection.close()
+
+
+def require_single_manifest(repository, digest):
+    """Prove that digest names one image manifest, not an index; fail closed."""
+    content_type, raw = fetch_manifest(repository, digest)
+    if "sha256:"+hashlib.sha256(raw).hexdigest() != digest:
+        raise RuntimeError("candidate manifest bytes do not match the captured digest")
+    try:
+        manifest = json.loads(raw)
+    except ValueError:
+        raise RuntimeError("candidate manifest is not JSON") from None
+    if not isinstance(manifest, dict):
+        raise RuntimeError("candidate manifest is not a JSON object")
+    content_type = content_type.split(";", 1)[0].strip()
+    media_type = manifest.get("mediaType") or content_type
+    if media_type in INDEX_TYPES or content_type in INDEX_TYPES or "manifests" in manifest:
+        raise RuntimeError("candidate digest "+digest+" is an image index, not a single image manifest; Cloud Run would record a different "
+                           "(platform manifest) digest, so its identity cannot be proved. Rebuild with "
+                           "docker build --platform=linux/amd64 --provenance=false --sbom=false")
+    if media_type not in SINGLE_MANIFEST_TYPES or (content_type and content_type != media_type):
+        raise RuntimeError("candidate manifest has unsupported media type")
+    if manifest.get("schemaVersion") != 2 or not isinstance(manifest.get("config"), dict) or not isinstance(manifest.get("layers"), list) or not manifest["layers"]:
+        raise RuntimeError("candidate manifest is not a single image manifest")
 
 
 def identity(name):
@@ -170,7 +240,10 @@ def main():
     digest = subprocess.check_output(["gcloud", "artifacts", "docker", "images", "describe", os.environ["IMAGE"], "--format=value(image_summary.digest)"], text=True).strip()
     if not DIGEST.fullmatch(digest):
         raise RuntimeError("invalid candidate digest")
-    image = os.environ["IMAGE"].rsplit(":", 1)[0]+"@"+digest
+    repository = os.environ["IMAGE"].rsplit(":", 1)[0]
+    # Before any mutation: an index refusal must not enter the rollback path.
+    require_single_manifest(repository, digest)
+    image = repository+"@"+digest
     receipt = {"mergeSha": sha, "candidateImage": image, "phase": "captured", "priorTraffic": traffic(before), "secureRollback": rollback, "publicOrigins": ["https://cloud.openvaultdb.com", "https://ovdb.demodb.dev"], "startedAt": int(time.time())}
     receipt_path = Path("shipping-publication-deploy-receipt.json")
     def save(phase):

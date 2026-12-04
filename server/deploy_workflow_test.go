@@ -58,6 +58,41 @@ func TestCloudRunExactSHAGuardExecutesAuthoritativeLookup(t *testing.T) {
 	}
 }
 
+// Cloud Run records the platform manifest digest of a revision, so the pushed
+// tag must be one linux/amd64 manifest rather than an image index. Buildx
+// defaults silently changed this once (openvaultdb/cloud#84).
+func TestCloudRunImageIsBuiltAndRecordedAsSingleManifest(t *testing.T) {
+	var build, record string
+	for _, step := range deploymentSteps(t) {
+		switch step.Name {
+		case "Build the exact verified image":
+			build = step.Run
+		case "Record verified image identity":
+			record = step.Run
+		}
+	}
+	var command string
+	for _, line := range strings.Split(build, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "docker build ") {
+			if command != "" {
+				t.Fatal("more than one docker build")
+			}
+			command = line
+		}
+	}
+	if command == "" {
+		t.Fatal("missing docker build")
+	}
+	for _, flag := range []string{"--platform=linux/amd64", "--provenance=false", "--sbom=false"} {
+		if !strings.Contains(" "+command+" ", " "+flag+" ") {
+			t.Fatalf("docker build lacks %s: %s", flag, command)
+		}
+	}
+	if !strings.Contains(record, "require_single_manifest(") {
+		t.Fatal("verified image receipt must refuse an image index digest")
+	}
+}
+
 // Image assembly uses the normal immutable artifact gates but must not enter
 // service mutation or require a rollback receipt before the first bootstrap.
 func TestCloudRunImageOnlyRetainsArtifactGatesAndSkipsDeployment(t *testing.T) {
