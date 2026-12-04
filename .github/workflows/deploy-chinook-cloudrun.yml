@@ -145,7 +145,11 @@ jobs:
         run: |
           gcloud auth login --brief --cred-file="${{ steps.auth.outputs.credentials_file_path }}"
           gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
-          docker build --label "org.opencontainers.image.revision=${DEPLOY_SHA}" --file server/Dockerfile --tag "europe-west1-docker.pkg.dev/openvaultdb/chinook-ovdb/server:${DEPLOY_SHA}" server
+          # One linux/amd64 image manifest, never an image index: Cloud Run records
+          # the platform manifest digest, which must equal the captured digest.
+          # Buildx defaults add a provenance attestation, which turns the push
+          # into an index (openvaultdb/cloud#84).
+          docker build --platform=linux/amd64 --provenance=false --sbom=false --label "org.opencontainers.image.revision=${DEPLOY_SHA}" --file server/Dockerfile --tag "europe-west1-docker.pkg.dev/openvaultdb/chinook-ovdb/server:${DEPLOY_SHA}" server
           docker push "europe-west1-docker.pkg.dev/openvaultdb/chinook-ovdb/server:${DEPLOY_SHA}"
 
       - name: Record verified image identity
@@ -155,12 +159,16 @@ jobs:
         run: |
           gcloud artifacts docker images describe "europe-west1-docker.pkg.dev/openvaultdb/chinook-ovdb/server:${DEPLOY_SHA}" --format='value(image_summary.digest)' > server/image-digest.txt
           python3 - <<'PYIMAGE'
-          import json, os, re
+          import json, os, re, sys
           from pathlib import Path
           sha = os.environ["DEPLOY_SHA"]
           digest = Path("server/image-digest.txt").read_text().strip()
           if not re.fullmatch("[0-9a-f]{40}", sha) or not re.fullmatch("sha256:[0-9a-f]{64}", digest):
               raise SystemExit("verified image identity unavailable")
+          # Never record an image index digest (openvaultdb/cloud#84).
+          sys.path.insert(0, "server")
+          from deploy_gateway import require_single_manifest
+          require_single_manifest("europe-west1-docker.pkg.dev/openvaultdb/chinook-ovdb/server", digest)
           receipt = {"sourceSHA": sha, "ciRunId": int(os.environ["CI_RUN_ID"]), "image": "europe-west1-docker.pkg.dev/openvaultdb/chinook-ovdb/server@" + digest}
           Path("server/verified-image-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
           PYIMAGE
