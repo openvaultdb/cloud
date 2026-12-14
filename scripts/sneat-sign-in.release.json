@@ -1,0 +1,10 @@
+{
+  "package": "@sneat/auth-ui",
+  "version": "0.27.61",
+  "integrity": "sha512-9i568tFZV2iCAQmiPoZIiaGHOwKyr57eSShWvzwu0CgUq3KTVVywV5eg87bkzX1yGy/hiO1GFA7XB2QNS0NBuw==",
+  "sha256": {
+    "main.js": "e642d855fd9422b13d9285b7772325a3424bb054b35e13f589493d78351fecc6",
+    "3rdpartylicenses.txt": "ca6dec9b47090d800d0fc4b1858cea3a83f9983223c0c1ded1ed2cafde0c111f",
+    "sign-in.css": "a80839e6eaf9f54bff893ed5d2811a5e8450ad5c4fb69fa46deb9776362f44e0"
+  }
+}

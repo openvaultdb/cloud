@@ -1,6 +1,7 @@
 // Immutable embedded asset policy inputs. Actual HTTP behavior is exercised
 // by the native gateway httptest suite.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
@@ -34,4 +35,13 @@ test("OAuth discovery metadata names the public origin", async () => {
     token_endpoint_auth_methods_supported: ["none"],
     scopes_supported: ["account:read", "databases:read"],
   });
+});
+
+test("the embedded sign-in bundle, CSS and notices match the pinned npm release", async () => {
+  const manifest = JSON.parse(await read("scripts/sneat-sign-in.release.json"));
+  assert.deepEqual(Object.keys(manifest.sha256).sort(), ["3rdpartylicenses.txt", "main.js", "sign-in.css"]);
+  for (const [name, digest] of Object.entries(manifest.sha256)) {
+    const bytes = await readFile(new URL(`../server/gatewayassets/public/vendor/sneat-sign-in/${name}`, import.meta.url));
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), digest, name);
+  }
 });

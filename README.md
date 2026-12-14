@@ -64,6 +64,22 @@ Static device pages, scripts, styles and discovery metadata are embedded from
 `server/gatewayassets/public/`, with CSP and security headers. DemoDB shares the
 static bytes with noindex, but its OAuth/API handlers remain unavailable.
 
+The lazy sign-in bundle in `server/gatewayassets/public/vendor/sneat-sign-in/`
+is copied from the exact published `@sneat/auth-ui/web-component/browser`
+entry so a direct Go build still embeds a complete device page. The directory
+includes the upstream third-party notices with trailing whitespace removed,
+and the entry’s exported stylesheet
+for older browsers under the same-origin CSP. To update it, use the new
+release version and its reviewed npm `dist.integrity` value:
+
+```sh
+node scripts/vendor-sign-in.mjs <published-version> <npm-sha512-integrity>
+npm run test:deploy
+```
+
+The updater verifies the complete npm tarball before extraction and records SHA-256
+digests in `scripts/sneat-sign-in.release.json` for the offline asset check.
+
 ## Build and rollout gates
 
 `npm run check` checks device presentation, retained registry tooling, asset

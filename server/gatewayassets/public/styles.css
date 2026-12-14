@@ -138,12 +138,12 @@ input:focus, button:focus-visible, a:focus-visible {
 }
 .button.primary { color: #fff; background: var(--accent); }
 .button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-.button.secondary, .button.provider {
+.button.secondary {
   border-color: var(--border);
   color: var(--text);
   background: var(--card);
 }
-.button.secondary:hover:not(:disabled), .button.provider:hover:not(:disabled) {
+.button.secondary:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
@@ -182,11 +182,14 @@ input:focus, button:focus-visible, a:focus-visible {
 .scope-panel li span { color: var(--muted); font-size: 0.83rem; line-height: 1.4; }
 
 .auth-panel > p, .consent > p { color: var(--muted); line-height: 1.5; }
-.provider-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem; margin-top: 1rem; }
-.divider { display: flex; align-items: center; gap: 0.7rem; margin: 1rem 0; color: var(--muted); font-size: 0.76rem; }
-.divider::before, .divider::after { height: 1px; flex: 1; content: ""; background: var(--border); }
-.email-form { display: grid; gap: 0.45rem; }
-.email-form label:not(:first-child) { margin-top: 0.35rem; }
+.auth-panel sneat-sign-in {
+  --sneat-sign-in-accent: var(--accent);
+  --sneat-sign-in-accent-text: #fff;
+  --sneat-sign-in-surface: var(--card);
+  --sneat-sign-in-border: var(--border);
+  --sneat-sign-in-muted: var(--muted);
+  --sneat-sign-in-danger: var(--danger);
+}
 .link-button { margin-top: 0.85rem; padding: 0; border: 0; color: var(--accent); background: transparent; font-weight: 650; }
 .link-button.inline { margin: 0 0 0 0.25rem; text-decoration: underline; }
 .decision-row { display: flex; justify-content: flex-end; gap: 0.7rem; margin-top: 1.2rem; }
@@ -273,7 +276,7 @@ input:focus, button:focus-visible, a:focus-visible {
 @media (max-width: 520px) {
   .page-shell { width: min(100% - 1rem, 620px); padding-top: 1rem; }
   .card { border-radius: 0.9rem; }
-  .code-row, .provider-grid { grid-template-columns: 1fr; }
+  .code-row { grid-template-columns: 1fr; }
   .decision-row { flex-direction: column-reverse; }
   .decision-row .button { width: 100%; }
   .account-row, .device-item-heading { align-items: flex-start; flex-direction: column; }
@@ -297,4 +300,5 @@ input:focus, button:focus-visible, a:focus-visible {
     --shadow: 0 24px 65px rgb(0 0 0 / 28%);
   }
   .button.primary { color: #07130c; }
+  .auth-panel sneat-sign-in { --sneat-sign-in-accent-text: #07130c; }
 }
