@@ -1,4 +1,4 @@
-import { authenticateWithEmail, authenticateWithProvider } from "/firebase-auth.js";
+import { authenticateWithEmail, authenticateWithProvider } from "./firebase-auth.js";
 
 let registration;
 
@@ -6,7 +6,7 @@ export async function showDeviceSignIn(panel, { allowSignUp = false, focus = fal
   const form = panel.querySelector("sneat-sign-in");
   const status = panel.querySelector("[data-sign-in-status]");
   try {
-    registration ??= import("/vendor/sneat-sign-in/main.js").then(({ defineSneatSignIn }) => defineSneatSignIn());
+    registration ??= import("./vendor/sneat-sign-in/main.js").then(({ defineSneatSignIn }) => defineSneatSignIn());
     await registration;
     if (!form.actions) {
       form.labels = {

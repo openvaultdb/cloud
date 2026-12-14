@@ -3,10 +3,10 @@ import {
   auth,
   onAuthStateChanged,
   signOut,
-} from "/firebase-auth.js";
-import { showDeviceSignIn } from "/device-sign-in.js";
-import { devicePresentation } from "/device-presentation.js";
-import { deviceView } from "/device-view.js";
+} from "./firebase-auth.js";
+import { showDeviceSignIn } from "./device-sign-in.js";
+import { devicePresentation } from "./device-presentation.js";
+import { deviceView } from "./device-view.js";
 
 const elements = {
   accountName: document.querySelector("[data-account-name]"),

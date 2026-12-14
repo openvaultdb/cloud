@@ -41,7 +41,37 @@ test("the embedded sign-in bundle, CSS and notices match the pinned npm release"
   const manifest = JSON.parse(await read("scripts/sneat-sign-in.release.json"));
   assert.deepEqual(Object.keys(manifest.sha256).sort(), ["3rdpartylicenses.txt", "main.js", "sign-in.css"]);
   for (const [name, digest] of Object.entries(manifest.sha256)) {
-    const bytes = await readFile(new URL(`../server/gatewayassets/public/vendor/sneat-sign-in/${name}`, import.meta.url));
+    const bytes = await readFile(new URL(`../server/gatewayassets/public/device-assets/v1/vendor/sneat-sign-in/${name}`, import.meta.url));
     assert.equal(createHash("sha256").update(bytes).digest("hex"), digest, name);
+  }
+});
+
+test("both device pages use one versioned directory for the entire local module and style graph", async () => {
+  const files = "server/gatewayassets/public";
+  const prefix = "/device-assets/v1/";
+  const origin = "https://cloud.openvaultdb.com";
+  const seen = new Set();
+
+  async function checkAsset(path) {
+    assert.ok(path.startsWith(prefix), path);
+    if (seen.has(path)) return;
+    seen.add(path);
+    const source = await read(files + path);
+    if (!path.endsWith(".js")) return;
+    const imports = source.matchAll(/(?:\bfrom\s+|\bimport\s*(?:\(\s*)?)["']([^"']+)["']/gu);
+    for (const [, specifier] of imports) {
+      const resolved = new URL(specifier, origin + path);
+      if (resolved.origin === origin) await checkAsset(resolved.pathname);
+    }
+  }
+
+  for (const page of ["device", "devices"]) {
+    const html = await read(`${files}/${page}/index.html`);
+    const urls = Array.from(html.matchAll(/(?:src|href|stylesheet)="(\/[^"]+?\.(?:js|css))"/gu), ([, path]) => path);
+    assert.deepEqual(urls.sort(), [`${prefix}${page}.js`, `${prefix}styles.css`, `${prefix}vendor/sneat-sign-in/sign-in.css`]);
+    for (const path of urls) await checkAsset(path);
+  }
+  for (const dependency of ["firebase-auth.js", "device-sign-in.js", "device-presentation.js", "device-view.js", "vendor/sneat-sign-in/main.js"]) {
+    assert.ok(seen.has(prefix + dependency), dependency);
   }
 });

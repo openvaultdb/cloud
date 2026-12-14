@@ -616,10 +616,15 @@ func (g *gateway) asset(w http.ResponseWriter, r *http.Request, p string) {
 	}
 	w.Header().Set("Content-Security-Policy", gatewayCSP)
 	content := mime.TypeByExtension(path.Ext(name))
-	if name == ".well-known/oauth-authorization-server" {
+	switch {
+	case name == ".well-known/oauth-authorization-server":
 		content = "application/json; charset=utf-8"
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Pragma", "no-cache")
+	case name == "device/index.html" || name == "devices/index.html":
+		w.Header().Set("Cache-Control", "no-cache")
+	case strings.HasPrefix(name, "device-assets/"):
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
 	if content != "" {
 		w.Header().Set("Content-Type", content)
