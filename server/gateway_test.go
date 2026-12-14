@@ -157,6 +157,17 @@ func TestGatewayStaticAndUnknownRoutes(t *testing.T) {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
+	for asset, contentType := range map[string]string{
+		"/device-sign-in.js":                         "text/javascript",
+		"/vendor/sneat-sign-in/main.js":              "text/javascript",
+		"/vendor/sneat-sign-in/sign-in.css":          "text/css",
+		"/vendor/sneat-sign-in/3rdpartylicenses.txt": "text/plain",
+	} {
+		w := gatewayRequest(t, h, "GET", cloudHost, asset, nil)
+		if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), contentType) || w.Header().Get("Content-Security-Policy") != gatewayCSP {
+			t.Errorf("%s: status=%d headers=%v", asset, w.Code, w.Header())
+		}
+	}
 	for _, p := range []string{"/_headers", "/_redirects", "/unknown", "/api/unknown"} {
 		if got := gatewayRequest(t, h, "GET", cloudHost, p, nil).Code; got != 404 {
 			t.Fatal(p, got)

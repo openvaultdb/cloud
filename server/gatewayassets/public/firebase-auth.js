@@ -31,7 +31,7 @@ export function accountName(user) {
 
 export async function authenticateWithProvider(providerName) {
   const provider =
-    providerName === "github" ? new GithubAuthProvider() : new GoogleAuthProvider();
+    providerName === "github.com" ? new GithubAuthProvider() : new GoogleAuthProvider();
   await signInWithPopup(auth, provider);
 }
 

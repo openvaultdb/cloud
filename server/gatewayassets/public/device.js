@@ -1,11 +1,10 @@
 import {
   accountName,
   auth,
-  authenticateWithEmail,
-  authenticateWithProvider,
   onAuthStateChanged,
   signOut,
 } from "/firebase-auth.js";
+import { showDeviceSignIn } from "/device-sign-in.js";
 import { devicePresentation } from "/device-presentation.js";
 import { deviceView } from "/device-view.js";
 
@@ -20,9 +19,6 @@ const elements = {
   completeReceipt: document.querySelector("[data-complete-receipt]"),
   completeTitle: document.querySelector("[data-complete-title]"),
   consent: document.querySelector("[data-consent]"),
-  emailForm: document.querySelector("[data-email-form]"),
-  emailSubmit: document.querySelector("[data-email-submit]"),
-  emailToggle: document.querySelector("[data-email-toggle]"),
   error: document.querySelector("[data-error]"),
   deviceName: document.querySelector("[data-device-name]"),
   deviceMeta: document.querySelector("[data-device-meta]"),
@@ -35,7 +31,6 @@ const elements = {
 
 let currentAuthorization = null;
 let currentUser = null;
-let emailMode = "signin";
 let busy = false;
 
 elements.codeInput.addEventListener("input", () => {
@@ -45,11 +40,6 @@ elements.codeForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   await lookupAuthorization(elements.codeInput.value);
 });
-document.querySelectorAll("[data-provider]").forEach((button) => {
-  button.addEventListener("click", () => signInWithProvider(button.dataset.provider));
-});
-elements.emailForm.addEventListener("submit", signInWithEmail);
-elements.emailToggle.addEventListener("click", toggleEmailMode);
 document.querySelector("[data-sign-out]").addEventListener("click", () => signOut(auth));
 document.querySelectorAll("[data-decision]").forEach((button) => {
   button.addEventListener("click", () => decide(button.dataset.decision));
@@ -113,55 +103,14 @@ function renderNextStep() {
   });
   elements.codeForm.hidden = !view.showCodeForm;
   elements.request.hidden = !view.showRequest;
+  const showNewSignIn = view.showSignIn && elements.signIn.hidden;
   elements.signIn.hidden = !view.showSignIn;
+  if (showNewSignIn) void showDeviceSignIn(elements.signIn, { allowSignUp: true, focus: true });
   elements.consent.hidden = !view.showConsent;
   elements.complete.hidden = !view.showComplete;
   if (currentUser) {
     elements.accountName.textContent = accountName(currentUser);
   }
-}
-
-async function signInWithProvider(providerName) {
-  setBusy(true);
-  showError("");
-  try {
-    await authenticateWithProvider(providerName);
-  } catch (error) {
-    showError(friendlyError(error));
-  } finally {
-    setBusy(false);
-  }
-}
-
-async function signInWithEmail(event) {
-  event.preventDefault();
-  const values = new FormData(elements.emailForm);
-  const email = String(values.get("email") || "").trim();
-  const password = String(values.get("password") || "");
-  setBusy(true);
-  showError("");
-  try {
-    await authenticateWithEmail(email, password, emailMode === "signup");
-  } catch (error) {
-    showError(friendlyError(error));
-  } finally {
-    setBusy(false);
-  }
-}
-
-function toggleEmailMode() {
-  emailMode = emailMode === "signin" ? "signup" : "signin";
-  const password = elements.emailForm.elements.password;
-  if (emailMode === "signup") {
-    elements.emailSubmit.textContent = "Create Sneat Co. account";
-    elements.emailToggle.textContent = "Sign in to an existing account";
-    password.autocomplete = "new-password";
-  } else {
-    elements.emailSubmit.textContent = "Sign in with email";
-    elements.emailToggle.textContent = "Create a Sneat Co. account instead";
-    password.autocomplete = "current-password";
-  }
-  showError("");
 }
 
 async function decide(decision) {
@@ -253,15 +202,6 @@ function formatCode(value) {
 }
 
 function friendlyError(error) {
-  const code = error && error.code ? String(error.code) : "";
-  if (code.includes("popup-closed")) return "Sign-in was cancelled.";
-  if (code.includes("invalid-credential") || code.includes("wrong-password")) {
-    return "Incorrect email or password.";
-  }
-  if (code.includes("email-already-in-use")) {
-    return "That email is already registered. Sign in instead.";
-  }
-  if (code.includes("weak-password")) return "Password should be at least six characters.";
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 }
 
