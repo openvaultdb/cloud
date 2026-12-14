@@ -148,9 +148,14 @@ func TestGatewayStaticAndUnknownRoutes(t *testing.T) {
 		if w.Code != 302 || w.Header().Get("Location") != "/device/" {
 			t.Fatal(w.Code, w.Header())
 		}
-		w = gatewayRequest(t, h, "GET", host, "/device/", nil)
-		if w.Code != 200 || w.Header().Get("Content-Security-Policy") != gatewayCSP {
-			t.Fatal(w.Code)
+		for _, page := range []string{"device", "devices"} {
+			w = gatewayRequest(t, h, "GET", host, "/"+page+"/", nil)
+			if w.Code != http.StatusOK || w.Header().Get("Content-Security-Policy") != gatewayCSP || w.Header().Get("Cache-Control") != "no-cache" {
+				t.Fatalf("%s: status=%d headers=%v", page, w.Code, w.Header())
+			}
+			if !strings.Contains(w.Body.String(), "src=\"/device-assets/v1/"+page+".js\"") {
+				t.Errorf("%s exposes an unexpected module URL", page)
+			}
 		}
 		w = gatewayRequest(t, h, "GET", host, "/.well-known/oauth-authorization-server", nil)
 		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), cloudHost) {
@@ -158,13 +163,17 @@ func TestGatewayStaticAndUnknownRoutes(t *testing.T) {
 		}
 	}
 	for asset, contentType := range map[string]string{
-		"/device-sign-in.js":                         "text/javascript",
-		"/vendor/sneat-sign-in/main.js":              "text/javascript",
-		"/vendor/sneat-sign-in/sign-in.css":          "text/css",
-		"/vendor/sneat-sign-in/3rdpartylicenses.txt": "text/plain",
+		"device.js":                                 "text/javascript",
+		"devices.js":                                "text/javascript",
+		"device-sign-in.js":                         "text/javascript",
+		"firebase-auth.js":                          "text/javascript",
+		"styles.css":                                "text/css",
+		"vendor/sneat-sign-in/main.js":              "text/javascript",
+		"vendor/sneat-sign-in/sign-in.css":          "text/css",
+		"vendor/sneat-sign-in/3rdpartylicenses.txt": "text/plain",
 	} {
-		w := gatewayRequest(t, h, "GET", cloudHost, asset, nil)
-		if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), contentType) || w.Header().Get("Content-Security-Policy") != gatewayCSP {
+		w := gatewayRequest(t, h, "GET", cloudHost, "/device-assets/v1/"+asset, nil)
+		if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), contentType) || w.Header().Get("Content-Security-Policy") != gatewayCSP || w.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
 			t.Errorf("%s: status=%d headers=%v", asset, w.Code, w.Header())
 		}
 	}
@@ -174,6 +183,36 @@ func TestGatewayStaticAndUnknownRoutes(t *testing.T) {
 		}
 	}
 }
+func TestGatewayDeviceAssetAliasesKeepPreviousTabsWorking(t *testing.T) {
+	h := testGateway(t, http.NotFoundHandler(), nil)
+	for _, asset := range []string{
+		"styles.css", "device.js", "devices.js", "firebase-auth.js",
+		"device-presentation.js", "device-view.js", "device-sign-in.js",
+		"vendor/sneat-sign-in/main.js", "vendor/sneat-sign-in/sign-in.css",
+		"vendor/sneat-sign-in/3rdpartylicenses.txt",
+	} {
+		t.Run(asset, func(t *testing.T) {
+			current := gatewayRequest(t, h, "GET", cloudHost, "/device-assets/v1/"+asset, nil)
+			legacy := gatewayRequest(t, h, "GET", cloudHost, "/"+asset, nil)
+			if current.Code != http.StatusOK || legacy.Code != http.StatusOK || legacy.Body.Len() == 0 || !bytes.Equal(legacy.Body.Bytes(), current.Body.Bytes()) {
+				t.Fatalf("legacy status=%d, current status=%d, legacy bytes=%d, current bytes=%d", legacy.Code, current.Code, legacy.Body.Len(), current.Body.Len())
+			}
+			if legacy.Header().Get("Content-Type") != current.Header().Get("Content-Type") || legacy.Header().Get("Content-Security-Policy") != gatewayCSP || legacy.Header().Get("Cache-Control") != "no-cache" {
+				t.Errorf("legacy asset headers=%v", legacy.Header())
+			}
+			head := gatewayRequest(t, h, "HEAD", cloudHost, "/"+asset, nil)
+			if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Cache-Control") != "no-cache" {
+				t.Errorf("legacy HEAD status=%d bytes=%d headers=%v", head.Code, head.Body.Len(), head.Header())
+			}
+		})
+	}
+	for _, path := range []string{"/vendor/sneat-sign-in/unknown.js", "/vendor/sneat-sign-in/", "/unknown.js"} {
+		if got := gatewayRequest(t, h, "GET", cloudHost, path, nil).Code; got != http.StatusNotFound {
+			t.Errorf("%s returned %d for an unlisted alias", path, got)
+		}
+	}
+}
+
 func TestGatewayNarrowProxyHeadersAndQuery(t *testing.T) {
 	calls := 0
 	h := testGateway(t, http.NotFoundHandler(), gatewayRoundTrip(func(r *http.Request) (*http.Response, error) {

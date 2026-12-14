@@ -11,7 +11,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version) || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(int
   throw new Error("Usage: node scripts/vendor-sign-in.mjs <published-version> <npm-sha512-integrity>");
 }
 
-const output = new URL("../server/gatewayassets/public/vendor/sneat-sign-in/", import.meta.url);
+const output = new URL("../server/gatewayassets/public/device-assets/v1/vendor/sneat-sign-in/", import.meta.url);
 const temp = await mkdtemp(join(tmpdir(), "openvaultdb-cloud-sign-in-"));
 try {
   const packed = execFileSync("npm", [

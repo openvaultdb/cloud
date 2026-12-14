@@ -603,7 +603,17 @@ func (g *gateway) asset(w http.ResponseWriter, r *http.Request, p string) {
 		http.NotFound(w, r)
 		return
 	}
-	body, e := gatewayAssets.ReadFile("gatewayassets/public/" + name)
+	assetName := name
+	// Open tabs can still have the previous module graph and request its lazy
+	// dependencies after a release. Keep those exact URLs backed by one copy.
+	switch name {
+	case "device.js", "devices.js", "device-sign-in.js", "device-presentation.js",
+		"device-view.js", "firebase-auth.js", "styles.css",
+		"vendor/sneat-sign-in/main.js", "vendor/sneat-sign-in/sign-in.css",
+		"vendor/sneat-sign-in/3rdpartylicenses.txt":
+		assetName = "device-assets/v1/" + name
+	}
+	body, e := gatewayAssets.ReadFile("gatewayassets/public/" + assetName)
 	if e != nil {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", gatewayCSP)
@@ -616,10 +626,15 @@ func (g *gateway) asset(w http.ResponseWriter, r *http.Request, p string) {
 	}
 	w.Header().Set("Content-Security-Policy", gatewayCSP)
 	content := mime.TypeByExtension(path.Ext(name))
-	if name == ".well-known/oauth-authorization-server" {
+	switch {
+	case name == ".well-known/oauth-authorization-server":
 		content = "application/json; charset=utf-8"
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Pragma", "no-cache")
+	case assetName != name || name == "device/index.html" || name == "devices/index.html":
+		w.Header().Set("Cache-Control", "no-cache")
+	case strings.HasPrefix(name, "device-assets/"):
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
 	if content != "" {
 		w.Header().Set("Content-Type", content)
