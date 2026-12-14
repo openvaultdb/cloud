@@ -66,9 +66,12 @@ static bytes with noindex, but its OAuth/API handlers remain unavailable.
 
 The device pages load JavaScript and CSS from a versioned directory under
 `server/gatewayassets/public/device-assets/`. Keep its module imports relative.
-Before shipping any change to an already published asset set, move the directory
-to the next version and update the HTML paths and the vendoring script. This
-gives cached browsers and CDNs a new URL for every dependency together.
+Before shipping any change to an already published asset set, publish it under
+the next version and update the HTML paths and the vendoring script. This gives
+cached browsers and CDNs a new URL for every dependency together. The native
+gateway serves a fixed set of former unversioned paths from the first versioned
+bundle with revalidation, so tabs open before the migration can still load
+sign-in without losing an entered device code.
 
 The lazy sign-in bundle in `server/gatewayassets/public/device-assets/v1/vendor/sneat-sign-in/`
 is copied from the exact published `@sneat/auth-ui/web-component/browser`

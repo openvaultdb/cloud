@@ -183,6 +183,36 @@ func TestGatewayStaticAndUnknownRoutes(t *testing.T) {
 		}
 	}
 }
+func TestGatewayDeviceAssetAliasesKeepPreviousTabsWorking(t *testing.T) {
+	h := testGateway(t, http.NotFoundHandler(), nil)
+	for _, asset := range []string{
+		"styles.css", "device.js", "devices.js", "firebase-auth.js",
+		"device-presentation.js", "device-view.js", "device-sign-in.js",
+		"vendor/sneat-sign-in/main.js", "vendor/sneat-sign-in/sign-in.css",
+		"vendor/sneat-sign-in/3rdpartylicenses.txt",
+	} {
+		t.Run(asset, func(t *testing.T) {
+			current := gatewayRequest(t, h, "GET", cloudHost, "/device-assets/v1/"+asset, nil)
+			legacy := gatewayRequest(t, h, "GET", cloudHost, "/"+asset, nil)
+			if current.Code != http.StatusOK || legacy.Code != http.StatusOK || legacy.Body.Len() == 0 || !bytes.Equal(legacy.Body.Bytes(), current.Body.Bytes()) {
+				t.Fatalf("legacy status=%d, current status=%d, legacy bytes=%d, current bytes=%d", legacy.Code, current.Code, legacy.Body.Len(), current.Body.Len())
+			}
+			if legacy.Header().Get("Content-Type") != current.Header().Get("Content-Type") || legacy.Header().Get("Content-Security-Policy") != gatewayCSP || legacy.Header().Get("Cache-Control") != "no-cache" {
+				t.Errorf("legacy asset headers=%v", legacy.Header())
+			}
+			head := gatewayRequest(t, h, "HEAD", cloudHost, "/"+asset, nil)
+			if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Cache-Control") != "no-cache" {
+				t.Errorf("legacy HEAD status=%d bytes=%d headers=%v", head.Code, head.Body.Len(), head.Header())
+			}
+		})
+	}
+	for _, path := range []string{"/vendor/sneat-sign-in/unknown.js", "/vendor/sneat-sign-in/", "/unknown.js"} {
+		if got := gatewayRequest(t, h, "GET", cloudHost, path, nil).Code; got != http.StatusNotFound {
+			t.Errorf("%s returned %d for an unlisted alias", path, got)
+		}
+	}
+}
+
 func TestGatewayNarrowProxyHeadersAndQuery(t *testing.T) {
 	calls := 0
 	h := testGateway(t, http.NotFoundHandler(), gatewayRoundTrip(func(r *http.Request) (*http.Response, error) {
